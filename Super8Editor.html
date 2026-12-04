@@ -81,6 +81,8 @@ input[type=range]{accent-color:var(--acc);height:22px;width:100%;margin:0}
 .clip span{position:absolute;left:0;right:0;top:0;padding:2px 6px 8px;font-size:12px;background:linear-gradient(#000d,#0000);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .clip em{position:absolute;right:4px;bottom:3px;font-style:normal;font-size:12px;background:#000b;padding:0 5px;border-radius:4px;font-variant-numeric:tabular-nums}
 .clip b{position:absolute;left:4px;bottom:3px;font-size:11px;background:var(--acc);color:#1a1209;padding:0 4px;border-radius:4px}
+.clip .kd{position:absolute;top:24px;width:9px;height:9px;margin-left:-5px;background:var(--acc);border:1px solid #000;transform:rotate(45deg);pointer-events:none}
+.kfb{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.chk3{display:flex;align-items:center;gap:5px;font-size:13px;margin:0 4px}.chk3 input{accent-color:var(--acc);width:16px;height:16px;margin:0}
 .clip.dl{box-shadow:inset 4px 0 0 var(--acc)}.clip.dr{box-shadow:inset -4px 0 0 var(--acc)}
 .empty{flex:1;display:grid;place-items:center;color:var(--dim);font-size:14px;border:1px dashed #3a3a3f;border-radius:6px;min-height:58px;text-align:center;padding:6px}
 #ph{position:absolute;top:-5px;bottom:-5px;width:2px;background:#fff;box-shadow:0 0 0 1px #000,0 0 8px #fff8;pointer-events:none;display:none}
@@ -145,7 +147,7 @@ input[type=range]{accent-color:var(--acc);height:22px;width:100%;margin:0}
 </head>
 <body>
 <header class="top">
-  <h1><i></i>Super 8 Editor<small class="ver" title="App version">v1.22</small></h1>
+  <h1><i></i>Super 8 Editor<small class="ver" title="App version">v1.24</small></h1>
   <div class="pj"><input id="pname" aria-label="Project name" maxlength="80" spellcheck="false"><span class="time" id="saved"></span></div>
   <div class="row" style="justify-content:flex-end">
     <button class="btn" id="inst" hidden>Install as app</button>
@@ -204,7 +206,7 @@ input[type=range]{accent-color:var(--acc);height:22px;width:100%;margin:0}
           <label class="trim"><span>Scale</span><input type="range" id="tfS" min="50" max="300" step="1"><input class="num" id="tfSv" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" aria-label="Scale percent" title="Click to type a value, Enter to apply"></label>
           <div class="pair"><button class="btn sm" id="tfL" title="Rotate 90° to the left">↺ 90°</button><button class="btn sm" id="tfRr" title="Rotate 90° to the right">↻ 90°</button></div>
         </div>
-        <div class="tfend"><span class="time">Tip: drag the picture to move it</span><button class="btn sm" id="tfZ" title="Undo all transforms on this clip">Reset</button></div>
+        <div class="tfend"><div class="kfb"><button class="btn sm" id="kAdd" title="Add a keyframe at the playhead (K). Once a clip has keys, changes at the playhead create or update keys automatically.">◆ Key</button><button class="btn sm" id="kPrev" aria-label="Previous keyframe" title="Previous keyframe">‹◆</button><button class="btn sm" id="kNext" aria-label="Next keyframe" title="Next keyframe">◆›</button><button class="btn sm" id="kDel" title="Delete the keyframe at the playhead">✕ Key</button><label class="chk3" title="Smooth ease in and out between keys"><input type="checkbox" id="kEase" checked> Ease</label><span class="time" id="kInfo"></span></div><button class="btn sm" id="tfZ" title="Remove all transforms and keyframes from this clip">Reset</button></div>
       </div>
     </div>
     <div class="tr" style="min-height:18px"><p id="msg">Space play · I/O start/end · S split · Delete remove · Ctrl/⌘ Z undo · drag clips to reorder</p></div>
@@ -422,7 +424,8 @@ function locate(T){
   for (let i = 0; i < pl.length; i++) if (T < pl[i].start + pl[i].dur || i === pl.length - 1) return {i, src: pl[i].c.in + (T - pl[i].start) * spd(pl[i].c)};
 }
 function progT(){ const i = lastReq ? lastReq.i : curIdx, t = lastReq ? lastReq.t : vid.currentTime; if (i < 0 || !clips[i]) return 0; const pl = plan()[i]; return pl.start + Math.max(0, Math.min(t, pl.c.out) - pl.c.in) / spd(pl.c); }
-function snap(){ undoStack.push(clips.map(c => ({...c}))); if (undoStack.length > 60) undoStack.shift(); $('undo').disabled = false; }
+const cloneClip = c => ({...c, kf: c.kf ? c.kf.map(k => ({...k})) : c.kf});
+function snap(){ undoStack.push(clips.map(cloneClip)); if (undoStack.length > 60) undoStack.shift(); $('undo').disabled = false; }
 function undo(){
   if (!undoStack.length) return; const T = progT(); clips = undoStack.pop(); $('undo').disabled = !undoStack.length;
   if (!clips.find(c => c.id === sel)) sel = clips[0] ? clips[0].id : null;
@@ -524,7 +527,7 @@ function renderTimeline(){
   const tl = $('tl');
   if (!clips.length) { tl.innerHTML = '<div class="empty">Add clips or drop videos here to start your film</div>'; $('ph').style.display = 'none'; return; }
   tl.innerHTML = clips.map(c => { const d = (c.out - c.in) / spd(c);
-    return `<div class="clip${c.id === sel ? ' on' : ''}" draggable="true" data-id="${c.id}" style="flex-grow:${Math.max(d, .2).toFixed(3)};background-image:url('${c.thumb || ''}')" title="${esc(c.name)}"><span>${esc(c.name)}</span>${spd(c) !== 1 ? `<b>${xLabel(spd(c))}</b>` : ''}<em>${fmt(d)}</em></div>`; }).join('');
+    return `<div class="clip${c.id === sel ? ' on' : ''}" draggable="true" data-id="${c.id}" style="flex-grow:${Math.max(d, .2).toFixed(3)};background-image:url('${c.thumb || ''}')" title="${esc(c.name)}"><span>${esc(c.name)}</span>${spd(c) !== 1 ? `<b>${xLabel(spd(c))}</b>` : ''}<em>${fmt(d)}</em>${(c.kf || []).filter(k => k.t >= c.in && k.t <= c.out).map(k => `<i class="kd" style="left:${((k.t - c.in) / Math.max(.001, c.out - c.in) * 100).toFixed(2)}%"></i>`).join('')}</div>`; }).join('');
   $('ph').style.display = 'block';
 }
 const clipEl = id => $('tl').querySelector(`.clip[data-id="${id}"]`);
@@ -547,7 +550,7 @@ function serialize(withThumbs = true){
   const files = [], idx = new Map();
   const cl = clips.map(c => { const k = fkey(c.name, c.file.size);
     if (!idx.has(k)) { idx.set(k, files.length); files.push({name: c.name, size: c.file.size, mtime: c.file.lastModified, dur: c.dur, w: c.w, h: c.h, thumb: withThumbs ? c.thumb : ''}); }
-    return {f: idx.get(k), in: +c.in.toFixed(4), out: +c.out.toFixed(4), speed: c.speed, exp: c.exp, tfS: c.tfS || 1, tfX: c.tfX || 0, tfY: c.tfY || 0, tfR: c.tfR || 0, tfH: !!c.tfH, tfV: !!c.tfV}; });
+    return {f: idx.get(k), in: +c.in.toFixed(4), out: +c.out.toFixed(4), speed: c.speed, exp: c.exp, tfS: c.tfS || 1, tfX: c.tfX || 0, tfY: c.tfY || 0, tfR: c.tfR || 0, tfH: !!c.tfH, tfV: !!c.tfV, kfLin: !!c.kfLin, kf: c.kf && c.kf.length ? c.kf.map(k => ({t: +k.t.toFixed(4), s: +k.s.toFixed(4), x: +k.x.toFixed(4), y: +k.y.toFixed(4), r: +k.r.toFixed(3)})) : undefined}; });
   return {app: 'super8-editor', v: 1, id: proj.id, name: proj.name, updated: Date.now(), P: {...P}, files, clips: cl};
 }
 function autosave(){
@@ -611,7 +614,7 @@ async function openPending(){
   clips = []; nid = 1;
   for (const c of pj.clips) { const hit = meta.get(c.f); if (!hit) continue; const {f, m} = hit;
     const a = Math.max(0, Math.min(c.in, m.dur - .05)), b = Math.max(a + .05, Math.min(c.out, m.dur));
-    clips.push({id: nid++, file: f, url: m.url, name: f.name, dur: m.dur, in: a, out: b, w: m.w, h: m.h, thumb: m.thumb, speed: c.speed || 1, exp: c.exp || 0, tfS: c.tfS || 1, tfX: c.tfX || 0, tfY: c.tfY || 0, tfR: c.tfR || 0, tfH: !!c.tfH, tfV: !!c.tfV}); }
+    clips.push({id: nid++, file: f, url: m.url, name: f.name, dur: m.dur, in: a, out: b, w: m.w, h: m.h, thumb: m.thumb, speed: c.speed || 1, exp: c.exp || 0, tfS: c.tfS || 1, tfX: c.tfX || 0, tfY: c.tfY || 0, tfR: c.tfR || 0, tfH: !!c.tfH, tfV: !!c.tfV, kfLin: !!c.kfLin, kf: Array.isArray(c.kf) ? c.kf.map(k => ({...k})) : undefined}); }
   for (const {f} of meta.values()) learnFps(f);
   if (pj.P && typeof pj.P === 'object') { for (const k2 of Object.keys(P)) if (k2 in pj.P && typeof pj.P[k2] === typeof P[k2]) P[k2] = pj.P[k2]; try { localStorage.setItem('s8ed', JSON.stringify(P)); } catch (e) {} renderAll(); }
   proj = {id: pj.id || newId(), name: pj.name || 'Untitled film'}; $('pname').value = proj.name;
@@ -642,7 +645,7 @@ $('pjFile').onchange = async e => {
   try { const pj = JSON.parse(await f.text());
     if (!pj || pj.app !== 'super8-editor' || !Array.isArray(pj.files) || !Array.isArray(pj.clips)) throw new Error('bad');
     pj.files = pj.files.map(x => ({name: String(x.name || ''), size: +x.size || 0, dur: +x.dur || 0, thumb: typeof x.thumb === 'string' ? x.thumb : ''}));
-    pj.clips = pj.clips.filter(c => Number.isInteger(c.f) && c.f >= 0 && c.f < pj.files.length).map(c => ({f: c.f, in: +c.in || 0, out: +c.out || 0, speed: [1, 1.333, 1.6].includes(+c.speed) ? +c.speed : 1, exp: Math.max(-1, Math.min(1, +c.exp || 0)), tfS: Math.max(.1, Math.min(5, +c.tfS || 1)), tfX: Math.max(-1, Math.min(1, +c.tfX || 0)), tfY: Math.max(-1, Math.min(1, +c.tfY || 0)), tfR: Math.max(-180, Math.min(180, +c.tfR || 0)), tfH: !!c.tfH, tfV: !!c.tfV}));
+    pj.clips = pj.clips.filter(c => Number.isInteger(c.f) && c.f >= 0 && c.f < pj.files.length).map(c => ({f: c.f, in: +c.in || 0, out: +c.out || 0, speed: [1, 1.333, 1.6].includes(+c.speed) ? +c.speed : 1, exp: Math.max(-1, Math.min(1, +c.exp || 0)), tfS: Math.max(.1, Math.min(5, +c.tfS || 1)), tfX: Math.max(-1, Math.min(1, +c.tfX || 0)), tfY: Math.max(-1, Math.min(1, +c.tfY || 0)), tfR: Math.max(-180, Math.min(180, +c.tfR || 0)), tfH: !!c.tfH, tfV: !!c.tfV, kfLin: !!c.kfLin, kf: Array.isArray(c.kf) ? c.kf.filter(k => k && isFinite(+k.t)).slice(0, 500).map(k => ({t: +k.t, s: Math.max(.1, Math.min(5, +k.s || 1)), x: Math.max(-1, Math.min(1, +k.x || 0)), y: Math.max(-1, Math.min(1, +k.y || 0)), r: Math.max(-180, Math.min(180, +k.r || 0))})).sort((a, b) => a.t - b.t) : undefined}));
     pj.name = String(pj.name || f.name.replace(/\.super8\.json$|\.json$/i, '')).slice(0, 80); pj.id = typeof pj.id === 'string' ? pj.id.slice(0, 40) : newId();
     autosave(); relinkCard(pj);
   } catch (err) { showCard('<b>Not a project file</b><p class="time" style="white-space:normal">That file isn\'t a Super 8 Editor project. Project files end in .super8.json.</p><div class="row"><button class="btn sm" data-a="x">Close</button></div>'); }
@@ -659,24 +662,43 @@ function renderTf(){
   $('tfY').value = T2.y * 100; sv('tfYv', pct(T2.y));
   $('tfR').value = T2.r; sv('tfRv', (+T2.r.toFixed(1)) + '°');
   $('tfH').setAttribute('aria-pressed', T2.h); $('tfV').setAttribute('aria-pressed', T2.v);
+  kfInfo();
 }
 function tfShow(c){ const i = clips.indexOf(c); if (i >= 0 && curIdx !== i) seekProgram(plan()[i].start + .01); }
+const K2 = {tfS: 's', tfX: 'x', tfY: 'y', tfR: 'r'};
+const keyed = c => !!(c && c.kf && c.kf.length);
+const keyTol = c => .5 / fpsOf(c);
+function keyAt(c, t){ return keyed(c) ? c.kf.find(k => Math.abs(k.t - t) <= keyTol(c)) : null; }
+/* change transform values: with keyframes, writes (or creates) the key at the playhead */
+function setTF(c, fields){
+  if (!keyed(c)) { Object.assign(c, fields); return; }
+  const t = headT(c); let k = keyAt(c, t), made = false;
+  if (!k) { const v = tfAt(c, t); k = {t: +t.toFixed(4), s: v.s, x: v.x, y: v.y, r: v.r}; c.kf.push(k); c.kf.sort((a, b) => a.t - b.t); made = true; }
+  for (const f in fields) { if (K2[f]) k[K2[f]] = fields[f]; else c[f] = fields[f]; }
+  if (made) renderTimeline();
+}
+function kfInfo(){
+  const c = selClip(); if (!c) return; const n = keyed(c) ? c.kf.length : 0, on = keyAt(c, headT(c));
+  $('kInfo').textContent = n ? `${n} key${n === 1 ? '' : 's'}${on ? ' · on a key' : ''}` : 'No keys: values stay fixed';
+  $('kDel').disabled = !on; $('kPrev').disabled = $('kNext').disabled = !n; $('kEase').checked = !c.kfLin;
+  $('kAdd').classList.toggle('pri', !!on);
+}
 let tfSnapped = false;
 const tfSnap = () => { if (!tfSnapped) { snap(); tfSnapped = true; } };
 [['tfS', v => ({tfS: v / 100})], ['tfX', v => ({tfX: v / 100})], ['tfY', v => ({tfY: v / 100})], ['tfR', v => ({tfR: v})]].forEach(([id, f]) => {
   const el = $(id);
   el.addEventListener('pointerdown', tfSnap); el.addEventListener('keydown', tfSnap);
-  el.addEventListener('input', () => { const c = selClip(); if (!c) return; Object.assign(c, f(+el.value)); tfShow(c); renderTf(); });
+  el.addEventListener('input', () => { const c = selClip(); if (!c) return; setTF(c, f(+el.value)); tfShow(c); renderTf(); });
   el.addEventListener('change', () => { tfSnapped = false; autosave(); });
-  el.addEventListener('dblclick', () => { const c = selClip(); if (!c) return; snap(); Object.assign(c, f(id === 'tfS' ? 100 : 0)); renderTf(); autosave(); });
+  el.addEventListener('dblclick', () => { const c = selClip(); if (!c) return; snap(); setTF(c, f(id === 'tfS' ? 100 : 0)); renderTf(); autosave(); });
 });
 function tfSet(fn){ const c = selClip(); if (!c) return; snap(); fn(c); tfShow(c); renderTf(); autosave(); }
 const wrap = r => { r = ((r + 180) % 360 + 360) % 360 - 180; return r === -180 ? 180 : r; };
-$('tfL').onclick = () => tfSet(c => { c.tfR = wrap((c.tfR || 0) - 90); });
-$('tfRr').onclick = () => tfSet(c => { c.tfR = wrap((c.tfR || 0) + 90); });
+$('tfL').onclick = () => tfSet(c => { setTF(c, {tfR: wrap(tf(c).r - 90)}); });
+$('tfRr').onclick = () => tfSet(c => { setTF(c, {tfR: wrap(tf(c).r + 90)}); });
 $('tfH').onclick = () => tfSet(c => { c.tfH = !c.tfH; });
 $('tfV').onclick = () => tfSet(c => { c.tfV = !c.tfV; });
-$('tfZ').onclick = () => tfSet(c => { c.tfS = 1; c.tfX = 0; c.tfY = 0; c.tfR = 0; c.tfH = false; c.tfV = false; });
+$('tfZ').onclick = () => tfSet(c => { c.tfS = 1; c.tfX = 0; c.tfY = 0; c.tfR = 0; c.tfH = false; c.tfV = false; c.kf = []; renderTimeline(); });
 let mvDrag = null;
 function frameBox(){
   const r = cv.getBoundingClientRect(), k = Math.min(r.width / cv.width, r.height / cv.height), w = cv.width * k, h = cv.height * k;
@@ -684,27 +706,51 @@ function frameBox(){
 }
 cv.addEventListener('pointerdown', e => {
   if (!tfOpen || cmpOn) return; const c = selClip(); if (!c) return;
-  tfShow(c); snap(); mvDrag = {x: e.clientX, y: e.clientY, X: c.tfX || 0, Y: c.tfY || 0, c, b: frameBox()};
+  tfShow(c); snap(); const v0 = tf(c); mvDrag = {x: e.clientX, y: e.clientY, X: v0.x, Y: v0.y, c, b: frameBox()};
   cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove', e => {
   if (!mvDrag) return; const d = mvDrag;
-  d.c.tfX = Math.max(-.5, Math.min(.5, d.X + (e.clientX - d.x) / d.b.w));
-  d.c.tfY = Math.max(-.5, Math.min(.5, d.Y - (e.clientY - d.y) / d.b.h));
+  setTF(d.c, {tfX: Math.max(-1, Math.min(1, d.X + (e.clientX - d.x) / d.b.w)), tfY: Math.max(-1, Math.min(1, d.Y - (e.clientY - d.y) / d.b.h))});
   renderTf();
 });
 const endMv = () => { if (mvDrag) { mvDrag = null; autosave(); } };
 cv.addEventListener('pointerup', endMv); cv.addEventListener('pointercancel', endMv);
+
+/* keyframe buttons */
+function addKey(){
+  const c = selClip(); if (!c) return; tfShow(c); snap();
+  const t = headT(c), v = tf(c), k = keyAt(c, t);
+  if (!c.kf) c.kf = [];
+  if (k) Object.assign(k, {s: v.s, x: v.x, y: v.y, r: v.r});
+  else { c.kf.push({t: +t.toFixed(4), s: v.s, x: v.x, y: v.y, r: v.r}); c.kf.sort((a, b) => a.t - b.t); }
+  renderTimeline(); renderTf(); autosave();
+  msg(c.kf.length === 1 ? 'First key set. Move the playhead and change Move, Rotate or Scale to animate.' : `Key set at ${fmt2(t)} · ${c.kf.length} keys.`);
+}
+function jumpKey(dir){
+  const c = selClip(); if (!keyed(c)) return; const t = headT(c), tol = keyTol(c);
+  const k = dir < 0 ? [...c.kf].reverse().find(x => x.t < t - tol) : c.kf.find(x => x.t > t + tol);
+  if (!k) return msg(dir < 0 ? 'No earlier key.' : 'No later key.');
+  if (playing) { playing = false; vid.pause(); setPlayIcon(); }
+  requestSeek(clips.indexOf(c), Math.max(c.in, Math.min(k.t, c.out - .01)));
+}
+$('kAdd').onclick = addKey;
+$('kPrev').onclick = () => jumpKey(-1);
+$('kNext').onclick = () => jumpKey(1);
+$('kDel').onclick = () => { const c = selClip(); const k = c && keyAt(c, headT(c)); if (!k) return; snap(); c.kf.splice(c.kf.indexOf(k), 1);
+  if (!c.kf.length) { const v = {s: k.s, x: k.x, y: k.y, r: k.r}; c.tfS = v.s; c.tfX = v.x; c.tfY = v.y; c.tfR = v.r; }
+  renderTimeline(); renderTf(); autosave(); msg(c.kf.length ? `Key removed · ${c.kf.length} left.` : 'Last key removed. Its values stay as the fixed transform.'); };
+$('kEase').onchange = e => { const c = selClip(); if (!c) return; snap(); c.kfLin = !e.target.checked; autosave(); };
 
 /* typed values beside the clip sliders */
 function sv(id, text){ const e = $(id); if (e && document.activeElement !== e) e.value = text; }
 const numOf = t => { const m = String(t).replace(/[−–]/g, '-').replace(',', '.').match(/[-+]?\d*\.?\d+/); return m ? parseFloat(m[0]) : NaN; };
 function timeOf(t){ t = String(t).trim().replace(',', '.'); const m = t.match(/^(\d+):(\d+(?:\.\d+)?)$/); if (m) return +m[1] * 60 + +m[2]; return numOf(t); }
 const NUM = {
-  tfSv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; c.tfS = Math.max(.1, Math.min(5, v / 100)); },
-  tfXv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; c.tfX = Math.max(-1, Math.min(1, v / 100)); },
-  tfYv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; c.tfY = Math.max(-1, Math.min(1, v / 100)); },
-  tfRv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; c.tfR = wrap(v); },
+  tfSv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; setTF(c, {tfS: Math.max(.1, Math.min(5, v / 100))}); },
+  tfXv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; setTF(c, {tfX: Math.max(-1, Math.min(1, v / 100))}); },
+  tfYv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; setTF(c, {tfY: Math.max(-1, Math.min(1, v / 100))}); },
+  tfRv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; setTF(c, {tfR: wrap(v)}); },
   cexpv: (c, t) => { const v = numOf(t); if (isNaN(v)) return false; c.exp = Math.max(-2, Math.min(2, v)); },
   tinv: (c, t) => { const v = timeOf(t); if (isNaN(v)) return false; c.in = Math.max(0, Math.min(v, c.out - .05)); },
   toutv: (c, t) => { const v = timeOf(t); if (isNaN(v)) return false; c.out = Math.min(c.dur, Math.max(v, c.in + .05)); },
@@ -716,7 +762,7 @@ for (const id of Object.keys(NUM)) {
   el.addEventListener('input', () => { el.dataset.fresh = ''; });
   const commit = () => {
     const c = selClip(); if (!c || el.value === el.dataset.was) return;
-    const before = clips.map(x => ({...x}));
+    const before = clips.map(cloneClip);
     if (NUM[id](c, el.value) === false) { el.value = el.dataset.was; msg('Type a number, like 24, -15 or 1:02.5.'); return; }
     undoStack.push(before); if (undoStack.length > 60) undoStack.shift(); $('undo').disabled = false;
     el.dataset.was = el.value;
@@ -845,7 +891,7 @@ function setOut(){ const c = underHead(); if (!c) return; const t = Math.min(c.d
 function splitClip(){
   const c = underHead(); if (!c) return; const t = frameStart(c);
   if (t - c.in < .05 || c.out - t < .05) return msg('Move the playhead further inside the clip to split it.');
-  snap(); const n = {...c, id: nid++, in: t}; c.out = t; clips.splice(curIdx + 1, 0, n); sel = n.id;
+  snap(); const n = {...cloneClip(c), id: nid++, in: t}; c.out = t; clips.splice(curIdx + 1, 0, n); sel = n.id;
   afterEdit(plan()[curIdx + 1].start); msg(`Split at frame ${Math.round(t * fpsOf(c))}. The frame you were on starts the new clip.`);
 }
 function del(){ const c = selClip(); if (!c) return; snap(); const i = clips.indexOf(c); const T = plan()[i].start; clips.splice(i, 1); sel = clips[Math.min(i, clips.length - 1)]?.id ?? null; afterEdit(T); msg(`Removed ${c.name}. Undo brings it back.`); }
@@ -862,6 +908,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'i' || e.key === 'I') setIn();
   else if (e.key === 'o' || e.key === 'O') setOut();
   else if (e.key === 's' || e.key === 'S') splitClip();
+  else if ((e.key === 'k' || e.key === 'K') && tfOpen) addKey();
   else if ((e.key === 'Delete' || e.key === 'Backspace') && tg !== 'INPUT') { e.preventDefault(); del(); }
 });
 
@@ -923,13 +970,24 @@ function draw(t, fx){
   if (!ok) return; const [sw, sh] = srcSize();
   gl.uniform1i(U.T, 0); gl.uniform2f(U.R, cv.width, cv.height); gl.uniform2f(U.V, sw, sh); gl.uniform2f(U.off, wx, wy);
   const f = {seed:sd, tm:t, rot:rt, flick:fl, grain:P.grain, halo:P.halo, soft:P.soft, vig:P.vig, gate:P.gate?1:0, split:recording?0:split, leak:P.leak, stock:P.stock, tint:P.tint, sat:P.sat,
-    fringe:P.fringe, expo:fx.expo, FA:frameAspect(), flash:fx.flash, fade:fx.fade, xs:tf(fx.clip).s, xr:tf(fx.clip).r * Math.PI / 180};
+    fringe:P.fringe, expo:fx.expo, FA:frameAspect(), flash:fx.flash, fade:fx.fade, xs:tf(fx.clip, fx.st).s, xr:tf(fx.clip, fx.st).r * Math.PI / 180};
   for (const k in f) gl.uniform1f(U[k], f[k]);
-  { const T2 = tf(fx.clip); gl.uniform2f(U.xo, T2.x, T2.y); gl.uniform2f(U.xfl, T2.h ? -1 : 1, T2.v ? -1 : 1); }
+  { const T2 = tf(fx.clip, fx.st); gl.uniform2f(U.xo, T2.x, T2.y); gl.uniform2f(U.xfl, T2.h ? -1 : 1, T2.v ? -1 : 1); }
   gl.uniform4fv(U.dust, dust); gl.uniform4fv(U.scr, scr);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
-function tf(c){ return c ? {s: c.tfS || 1, x: c.tfX || 0, y: c.tfY || 0, r: c.tfR || 0, h: !!c.tfH, v: !!c.tfV} : {s: 1, x: 0, y: 0, r: 0, h: false, v: false}; }
+function tf(c, t){ if (!c) return {s: 1, x: 0, y: 0, r: 0, h: false, v: false}; return tfAt(c, t == null ? headT(c) : t); }
+/* keyframes: c.kf = [{t (source seconds), s, x, y, r}], sorted by t; values hold before the first and after the last key */
+function tfAt(c, t){
+  const b = {s: c.tfS || 1, x: c.tfX || 0, y: c.tfY || 0, r: c.tfR || 0, h: !!c.tfH, v: !!c.tfV}, k = c.kf;
+  if (!k || !k.length) return b;
+  if (t <= k[0].t) return {...b, s: k[0].s, x: k[0].x, y: k[0].y, r: k[0].r};
+  const L = k[k.length - 1]; if (t >= L.t) return {...b, s: L.s, x: L.x, y: L.y, r: L.r};
+  let i = 0; while (i < k.length - 2 && t >= k[i + 1].t) i++;
+  const A = k[i], B = k[i + 1]; let u = (t - A.t) / Math.max(1e-6, B.t - A.t); if (!c.kfLin) u = u * u * (3 - 2 * u);
+  const m = (a, z) => a + (z - a) * u; return {...b, s: m(A.s, B.s), x: m(A.x, B.x), y: m(A.y, B.y), r: m(A.r, B.r)};
+}
+function headT(c){ const i = clips.indexOf(c); if (i < 0) return c.in; if (lastReq && lastReq.i === i) return lastReq.t; return curIdx === i ? vid.currentTime : c.in; }
 let last = 0, lastUi = 0; const t0 = performance.now();
 let lastSig = '';
 function tick(now){
@@ -947,7 +1005,7 @@ function tick(now){
   let jolt = false;
   if (clips.length && curIdx >= 0) {
     const T = progT(), pl = plan()[curIdx];
-    if (pl) { const into = T - pl.start; fx = playing ? {...fxAt(T, curIdx, into), expo: expoOf(pl.c), clip: pl.c} : {flash: 0, fade: 1, expo: expoOf(pl.c), clip: pl.c}; jolt = fx.flash === 1; }
+    if (pl) { const into = T - pl.start; const st0 = lastReq && lastReq.i === curIdx ? lastReq.t : vid.currentTime; fx = playing ? {...fxAt(T, curIdx, into), expo: expoOf(pl.c), clip: pl.c, st: st0} : {flash: 0, fade: 1, expo: expoOf(pl.c), clip: pl.c, st: st0}; jolt = fx.flash === 1; }
   }
   last = Math.max(last + step, now - step); filmFrame(t, null, jolt);
   if (playing && clips[curIdx]) { const want = spd(clips[curIdx]) * (P.stock === 6 ? 1 + crank(t) : 1); if (Math.abs(vid.playbackRate - want) > .005) vid.playbackRate = want; }
@@ -956,7 +1014,7 @@ function tick(now){
 function crank(t){ return .06 * Math.sin(t * 1.3 + 1) + .04 * Math.sin(t * 3.7) + .03 * Math.sin(t * .6 + 2); }
 function sigOf(){
   const c = clips[curIdx];
-  return [P.stock, P.tint, P.sat, P.expo, P.soft, P.fringe, P.grain, P.weave, P.flicker, P.halo, P.vig, P.dust, P.leak, P.gate, P.aspect, P.outH, split, curIdx, vid.currentTime, vid.readyState, cv.width, cv.height, c ? c.exp : 0, c ? [c.tfS, c.tfX, c.tfY, c.tfR, c.tfH, c.tfV].join(',') : '', clips.length].join('|');
+  return [P.stock, P.tint, P.sat, P.expo, P.soft, P.fringe, P.grain, P.weave, P.flicker, P.halo, P.vig, P.dust, P.leak, P.gate, P.aspect, P.outH, split, curIdx, vid.currentTime, vid.readyState, cv.width, cv.height, c ? c.exp : 0, c ? [c.tfS, c.tfX, c.tfY, c.tfR, c.tfH, c.tfV, c.kfLin, c.kf ? JSON.stringify(c.kf) : ''].join(',') : '', clips.length].join('|');
 }
 function ui(){
   const tot = total(), T = progT();
@@ -967,6 +1025,7 @@ function ui(){
   const c = hi >= 0 && clips[hi]; $('fr').textContent = c ? 'frame ' + Math.floor(ht * fpsOf(c) + 1e-3) : ''; if (!c) return; const el = clipEl(c.id); if (!el) return;
   const frac = Math.max(0, Math.min(1, (ht - c.in) / Math.max(.01, c.out - c.in)));
   $('ph').style.left = (el.offsetLeft + frac * el.offsetWidth) + 'px';
+  if (tfOpen && selClip() === c) { if (keyed(c)) renderTf(); else kfInfo(); }
 }
 requestAnimationFrame(tick);
 
@@ -1002,8 +1061,24 @@ let downloads = null, lastBlob = null, lastExt = 'mp4';
 const ov = $('ov'), card = $('card');
 function showCard(h){ card.innerHTML = h; ov.classList.add('on'); }
 function hideCard(){ ov.classList.remove('on'); card.innerHTML = ''; }
+async function browserSave(blob, name){
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const types = {mp4:'video/mp4', webm:'video/webm', png:'image/png', jpg:'image/jpeg', zip:'application/zip', json:'application/json'};
+  if (window.showSaveFilePicker && window.isSecureContext && top === self) {
+    try {
+      const h = await showSaveFilePicker({suggestedName: name, types: types[ext] ? [{description: ext.toUpperCase() + ' file', accept: {[types[ext]]: ['.' + ext]}}] : undefined});
+      const w = await h.createWritable(); await w.write(blob); await w.close(); return 'Saved.';
+    } catch (e) { if (e && e.name === 'AbortError') return 'Save cancelled.'; }
+  }
+  try {
+    const u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 120000);
+    return 'Saved to your Downloads folder.';
+  } catch (e) { return 'Could not save (' + (e && e.name || 'error') + ').'; }
+}
 async function offerSave(blob, name){
-  if (!downloads) return 'Saving files is not available in this view. Open the page in a desktop browser, or right-click the preview and choose Save video as.';
+  if (!downloads) return browserSave(blob, name);
   try { await downloads.save({filename: name, data: blob}); return 'Saved.'; }
   catch (e) { return e && e.code === 'declined' ? 'Save cancelled.' : 'Could not save (' + (e && e.code || 'error') + ').'; }
 }
@@ -1025,7 +1100,7 @@ card.onclick = async e => {
 };
 $('snap').onclick = () => {
   useFull(true); const pl = curIdx >= 0 ? plan()[curIdx] : null;
-  filmFrame((performance.now() - t0) / 1000, null, false); draw(0, {flash: 0, fade: 1, expo: expoOf(pl && pl.c), clip: pl && pl.c});
+  filmFrame((performance.now() - t0) / 1000, null, false); draw(0, {flash: 0, fade: 1, expo: expoOf(pl && pl.c), clip: pl && pl.c, st: pl ? headT(pl.c) : 0});
   cv.toBlob(async b => { useFull(false); if (!b) return; $('enote').textContent = await offerSave(b, filmName() + '-still.png'); }, 'image/png');
 };
 
@@ -1252,7 +1327,7 @@ async function exportFast(){
         while (nx && nx.timestamp <= ts) { cur.close(); cur = nx; nx = await guard(vs.next()); }
         paint(cur, info.rot, c);
         const T = k / fps, fx = fxAt(T, i, j / fps);
-        filmFrame(T, rc, fx.flash === 1); draw(T, {...fx, expo: expoOf(c), clip: c});
+        filmFrame(T, rc, fx.flash === 1); draw(T, {...fx, expo: expoOf(c), clip: c, st: ts / 1e6});
         const vf = new VideoFrame(cv, {timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps)});
         enc.encode(vf, {keyFrame: k % (fps * 2) === 0}); vf.close();
         while (enc.encodeQueueSize > 8) await sleep(2);
