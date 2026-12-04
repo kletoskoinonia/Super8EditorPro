@@ -147,7 +147,7 @@ input[type=range]{accent-color:var(--acc);height:22px;width:100%;margin:0}
 </head>
 <body>
 <header class="top">
-  <h1><i></i>Super 8 Editor<small class="ver" title="App version">v1.24</small></h1>
+  <h1><i></i>Super 8 Editor<small class="ver" title="App version">v1.25</small></h1>
   <div class="pj"><input id="pname" aria-label="Project name" maxlength="80" spellcheck="false"><span class="time" id="saved"></span></div>
   <div class="row" style="justify-content:flex-end">
     <button class="btn" id="inst" hidden>Install as app</button>
@@ -836,7 +836,7 @@ $('tl').addEventListener('dragover', e => {
 });
 $('tl').addEventListener('drop', e => {
   e.preventDefault(); e.stopPropagation(); vfOver(false);
-  if (e.dataTransfer.files && e.dataTransfer.files.length) { addFiles(e.dataTransfer.files); return; }
+  if (e.dataTransfer.files && e.dataTransfer.files.length) { dropAdd(e); return; }
   const el = e.target.closest('.clip'); if (dragId == null || !el) { dragId = null; return; }
   const to = +el.dataset.id; if (to === dragId) { dragId = null; renderTimeline(); return; }
   const T = null, r = el.getBoundingClientRect(), after = e.clientX >= r.left + r.width / 2;
@@ -917,7 +917,7 @@ const vfOver = on => $('vf').classList.toggle('over', on);
 ['vf','tlw'].forEach(id => { const el = $(id);
   el.addEventListener('dragover', e => { if (dragId == null) { e.preventDefault(); vfOver(true); } });
   el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) vfOver(false); });
-  el.addEventListener('drop', e => { e.preventDefault(); vfOver(false); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+  el.addEventListener('drop', e => { e.preventDefault(); vfOver(false); if (e.dataTransfer.files.length) dropAdd(e); });
 });
 document.addEventListener('dragover', e => e.preventDefault()); document.addEventListener('drop', e => e.preventDefault());
 $('file').onchange = e => { ensureAudio(); addFiles(e.target.files); e.target.value = ''; };
@@ -1061,15 +1061,22 @@ let downloads = null, lastBlob = null, lastExt = 'mp4';
 const ov = $('ov'), card = $('card');
 function showCard(h){ card.innerHTML = h; ov.classList.add('on'); }
 function hideCard(){ ov.classList.remove('on'); card.innerHTML = ''; }
-async function browserSave(blob, name){
+/* Outside Claude: open "Save as" in the source file's folder (Chrome/Edge), else download. */
+const FSA = !!(window.showOpenFilePicker && window.showSaveFilePicker && window.isSecureContext && top === self);
+async function browserSave(blob, name, near){
   const ext = (name.split('.').pop() || '').toLowerCase();
   const types = {mp4:'video/mp4', webm:'video/webm', png:'image/png', jpg:'image/jpeg', zip:'application/zip', json:'application/json'};
-  if (window.showSaveFilePicker && window.isSecureContext && top === self) {
-    try {
-      const h = await showSaveFilePicker({suggestedName: name, types: types[ext] ? [{description: ext.toUpperCase() + ' file', accept: {[types[ext]]: ['.' + ext]}}] : undefined});
-      const w = await h.createWritable(); await w.write(blob); await w.close(); return 'Saved.';
-    } catch (e) { if (e && e.name === 'AbortError') return 'Save cancelled.'; }
+  if (FSA) {
+    near = near || defaultNear();
+    for (const startIn of near ? [near, 'downloads'] : ['downloads']) {
+      try {
+        const h = await showSaveFilePicker({suggestedName: name, startIn, types: types[ext] ? [{description: ext.toUpperCase() + ' file', accept: {[types[ext]]: ['.' + ext]}}] : undefined});
+        const data = typeof blob === 'function' ? await blob() : blob;
+        const w = await h.createWritable(); await w.write(data); await w.close(); return 'Saved.';
+      } catch (e) { if (e && e.name === 'AbortError') return 'Save cancelled.'; if (e && e.stage === 'render') throw e; }
+    }
   }
+  if (typeof blob === 'function') blob = await blob();
   try {
     const u = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove();
@@ -1077,8 +1084,32 @@ async function browserSave(blob, name){
     return 'Saved to your Downloads folder.';
   } catch (e) { return 'Could not save (' + (e && e.name || 'error') + ').'; }
 }
-async function offerSave(blob, name){
-  if (!downloads) return browserSave(blob, name);
+/* Use the browser's own file picker where it gives us a handle to the file (and so its folder). */
+function fsaPick(input, opts, cb){
+  if (!FSA) return;
+  input.addEventListener('click', async e => {
+    e.preventDefault(); let hs;
+    try { hs = await showOpenFilePicker(opts); } catch (err) { return; }
+    cb(hs, await Promise.all(hs.map(h => h.getFile())));
+  });
+}
+/* Call synchronously inside a drop handler. */
+function dropHandles(e){
+  if (!FSA || !e.dataTransfer || !e.dataTransfer.items) return null;
+  const ps = [...e.dataTransfer.items].filter(it => it.kind === 'file').map(it => it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(() => null) : null);
+  return ps.length && ps.every(Boolean) ? Promise.all(ps) : null;
+}
+const VIDTYPES = [{description: 'Video', accept: {'video/*': ['.mp4', '.mov', '.m4v', '.webm']}}];
+/* Saves open in the folder of the first clip's footage. */
+const handleOf = new Map(), hkey = f => f.name + '|' + f.size + '|' + f.lastModified;
+const keepHandles = (hs, fs) => hs.forEach((h, i) => { if (h && h.kind === 'file' && fs[i]) handleOf.set(hkey(fs[i]), h); });
+function defaultNear(){ for (const c of clips) { const h = c.file && handleOf.get(hkey(c.file)); if (h) return h; } return null; }
+fsaPick($('file'), {multiple: true, types: VIDTYPES}, (hs, fs) => { keepHandles(hs, fs); addFiles(fs); });
+fsaPick($('rlFiles'), {multiple: true, types: VIDTYPES}, (hs, fs) => { keepHandles(hs, fs); matchFiles(fs); });
+function dropAdd(e){ const fs = [...e.dataTransfer.files], hp = dropHandles(e); if (hp) hp.then(hs => keepHandles(hs, fs)); addFiles(fs); }
+async function offerSave(blob, name, near){
+  if (!downloads) return browserSave(blob, name, near);
+  if (typeof blob === 'function') blob = await blob();
   try { await downloads.save({filename: name, data: blob}); return 'Saved.'; }
   catch (e) { return e && e.code === 'declined' ? 'Save cancelled.' : 'Could not save (' + (e && e.code || 'error') + ').'; }
 }
