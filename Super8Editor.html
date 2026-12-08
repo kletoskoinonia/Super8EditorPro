@@ -136,7 +136,7 @@ input[type=range]{accent-color:var(--acc);height:22px;width:100%;margin:0}
 .note{font-size:12px;color:var(--pdim);margin:0;line-height:1.35}
 .vid{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
 .pop{position:fixed;z-index:20;background:#232327;border:1px solid #3a3a3f;border-radius:10px;padding:12px;width:min(320px,calc(100vw - 16px));box-shadow:0 12px 32px #000b;display:grid;gap:8px}
-.pop[hidden]{display:none}
+.pop[hidden],.opt[hidden]{display:none}
 .pop b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lpr{display:flex;align-items:center;gap:10px;font-size:14px}
 .lpr input{width:96px;height:38px;border-radius:7px;border:1px solid #3a3a3f;background:#141416;color:var(--ink);padding:0 10px;font-size:16px;font-variant-numeric:tabular-nums}
@@ -149,7 +149,7 @@ input[type=range]{accent-color:var(--acc);height:22px;width:100%;margin:0}
 </head>
 <body>
 <header class="top">
-  <h1><i></i>Super 8 Editor<small class="ver" title="App version">v1.28</small></h1>
+  <h1><i></i>Super 8 Editor<small class="ver" title="App version">v1.29</small></h1>
   <div class="pj"><input id="pname" aria-label="Project name" maxlength="80" spellcheck="false"><span class="time" id="saved"></span></div>
   <div class="row" style="justify-content:flex-end">
     <button class="btn" id="inst" hidden>Install as app</button>
@@ -224,6 +224,7 @@ input[type=range]{accent-color:var(--acc);height:22px;width:100%;margin:0}
     <div class="opt"><span>Frame</span><div class="seg" id="aspect"></div></div>
     <div class="opt"><span>Cuts</span><div class="seg" id="trans"></div></div>
     <div class="opt"><span>Edges</span><select class="esel" id="edge" aria-label="Frame edges"></select></div>
+    <div class="opt" id="fogRow" hidden><span>Fog</span><div class="seg" id="fogf" title="How often the red edge fog fades in and out"></div></div>
     <div class="opt"><span>Sound</span><div class="seg" id="audio"></div></div>
     <div class="opt"><span>Size</span><div class="seg" id="outH"></div></div>
     <div class="chks">
@@ -269,11 +270,11 @@ const STOCKS = [
   {name:'1910s Hand-cranked', sub:'Orthochromatic black & white, 16 fps, uneven cranking, flicker, iris', d:{fps:16,tint:.5,sat:.5,expo:.55,grain:.55,soft:.55,fringe:0,weave:.75,flicker:.85,halo:.1,vig:.6,dust:.75,leak:0,gate:true}},
   {name:'Bolex 16 + Vision 250D', sub:'16mm Kodak Vision3 250D: soft, low contrast, warm brown shadows, rich blues, filed gate edges', d:{fps:24,tint:.5,sat:.5,expo:.52,grain:.4,soft:.5,fringe:.12,weave:.35,flicker:.2,halo:.35,vig:.4,dust:.08,leak:0,gate:true,edge:'scan'}},
   {name:'16mm 250D test roll', sub:'Kodak Vision3 250D on 16mm, scanned wide: deep teal greens, rich blacks, natural warm skin, sprocket holes in the frame', d:{fps:24,tint:.5,sat:.5,expo:.5,grain:.35,soft:.45,fringe:.1,weave:.3,flicker:.15,halo:.3,vig:.45,dust:.12,leak:0,gate:true,edge:'perfs',aspect:'orig'}},
-  {name:'16mm 50D test roll', sub:'Kodak Vision3 50D on 16mm: warm daylight, very fine grain, creamy whites, red edge fog at the end of the roll', d:{fps:24,tint:.5,sat:.5,expo:.53,grain:.22,soft:.42,fringe:.1,weave:.3,flicker:.15,halo:.3,vig:.3,dust:.12,leak:0,gate:true,edge:'fogged',aspect:'orig'}}
+  {name:'16mm 50D test roll', sub:'Kodak Vision3 50D on 16mm: warm daylight, very fine grain, creamy whites, red edge fog at the end of the roll', d:{fps:24,tint:.5,sat:.5,expo:.53,grain:.22,soft:.42,fringe:.1,weave:.3,flicker:.15,halo:.3,vig:.3,dust:.12,leak:0,gate:true,edge:'fogged',fogf:.18,aspect:'orig'}}
 ];
 const EDGES = [['off','Off'],['round','Rounded (Super 8 gate)'],['square','Square'],['filed','Filed (ragged 16mm gate)'],['scan','Filed + edge flash'],['perfs','Wide scan with sprocket holes'],['fogged','Sprocket holes + red edge fog']];
 const EDGE_I = {off: 0, round: 0, square: 1, filed: 2, scan: 3, perfs: 4, fogged: 5};
-$('edge').onchange = e => { P.edge = e.target.value; P.gate = P.edge !== 'off'; save(); };
+$('edge').onchange = e => { P.edge = e.target.value; P.gate = P.edge !== 'off'; save(); $('fogRow').hidden = P.edge !== 'fogged'; };
 const edgeV = () => !P.gate ? 'off' : (EDGE_I[P.edge] != null && P.edge !== 'off' ? P.edge : 'round');
 const SL = [['expo','Exposure'],['sat','Saturation'],['tint','Shadow tint'],['soft','Softness'],['fringe','Color fringing'],['grain','Grain'],['weave','Gate weave'],['flicker','Flicker'],['halo','Halation'],['vig','Vignette'],['dust','Dust & scratch'],['leak','Light leak']];
 let P = Object.assign({tint:.5,sat:.5,stock:0,fps:18,speed:1.333,aspect:'43p',outH:720,gate:true,audio:'orig',trans:'splice',fades:true}, STOCKS[0].d);
@@ -298,6 +299,8 @@ function segs(){
   seg('fps', () => P.fps, pset('fps'), [[16,'16'],[18,'18'],[24,'24'],[0,'Original']]);
   seg('aspect', () => P.aspect, pset('aspect'), [['43','4:3'],['43p','4:3 in 16:9'],['orig','Original']]);
   seg('trans', () => P.trans, pset('trans'), [['splice','Splice flash'],['cut','Straight']]);
+  seg('fogf', () => P.fogf == null ? .18 : P.fogf, pset('fogf'), [[0,'Steady'],[.18,'Slow'],[.45,'Medium'],[1.2,'Quick']]);
+  $('fogRow').hidden = edgeV() !== 'fogged';
   $('edge').innerHTML = EDGES.map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); $('edge').value = edgeV();
   seg('audio', () => P.audio, pset('audio'), [['orig','Original'],['lofi','Lo-fi'],['mute','Silent']]);
   seg('outH', () => P.outH, pset('outH'), [[720,'720p'],[1080,'1080p']]);
@@ -320,7 +323,7 @@ const VS = `attribute vec2 a;varying vec2 v;void main(){v=a*.5+.5;gl_Position=ve
 const FS = `precision highp float;
 varying vec2 v;
 uniform sampler2D T;uniform vec2 R,V,off;
-uniform float seed,tm,rot,flick,grain,halo,soft,vig,gate,split,leak,stock,fringe,expo,FA,flash,fade,xs,xr,tint,sat,edge;uniform vec2 xo,xfl;
+uniform float seed,tm,rot,flick,grain,halo,soft,vig,gate,split,leak,stock,fringe,expo,FA,flash,fade,xs,xr,tint,sat,edge,fogf;uniform vec2 xo,xfl;
 uniform vec4 dust[8];uniform vec4 scr[2];
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
@@ -348,7 +351,7 @@ void main(){
   if(edge>3.5&&gate>.5){vec2 q2=vec2((p.x+.5)*FA,.5-abs(p.y));float nd=length(max(q2-vec2(.084),0.))-.02;
     pf=1.-smoothstep(-.0015,.0015,nd);prm=(1.-smoothstep(0.,.005,nd))*(1.-pf);
     psh=smoothstep(.405,.5,p.x)*.8+(1.-smoothstep(.486,.497,abs(p.y)))*.0+smoothstep(.488,.499,p.y)*.6;
-    if(edge>4.5){float fx=(p.x+.5)*FA-(FA-.27);fog=(smoothstep(0.,.1,fx)*.55+smoothstep(.1,.2,fx)*.45)*(.85+.15*sin(tm*1.7+p.y*2.5));}
+    if(edge>4.5){float fx=(p.x+.5)*FA-(FA-.27);fog=(smoothstep(0.,.1,fx)*.55+smoothstep(.1,.2,fx)*.45)*(.85+.15*sin(tm*1.7+p.y*2.5))*(fogf<.001?1.:smoothstep(.3,.7,vn(tm*fogf+5.3)));}
     mask*=1.-pf;}
   float efl=0.;if(edge>2.5&&edge<3.5&&gate>.5){float dl=length(max(q-(hx-.07),0.))-.07-.016;
     efl=(1.-smoothstep(.0007,.0022,abs(dl)))*step(p.x,0.)*smoothstep(hx.x-.05,hx.x-.01,q.x)*smoothstep(.3,.44,abs(p.y))*(.55+.45*vn(p.y*30.+tm*.4));}
@@ -412,7 +415,7 @@ if (ok) try {
   gl.useProgram(pr);
   const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
   const al = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(al); gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
-  'T R V off seed tm rot flick grain halo soft vig gate split leak stock fringe expo FA flash fade xs xr xo xfl tint sat edge'.split(' ').forEach(n => U[n] = gl.getUniformLocation(pr, n));
+  'T R V off seed tm rot flick grain halo soft vig gate split leak stock fringe expo FA flash fade xs xr xo xfl tint sat edge fogf'.split(' ').forEach(n => U[n] = gl.getUniformLocation(pr, n));
   U.dust = gl.getUniformLocation(pr, 'dust[0]'); U.scr = gl.getUniformLocation(pr, 'scr[0]');
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER, gl.LINEAR],[gl.TEXTURE_MAG_FILTER, gl.LINEAR]].forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
@@ -997,7 +1000,7 @@ function fxAt(T, i, intoClip){
 function draw(t, fx){
   if (!ok) return; const [sw, sh] = srcSize();
   gl.uniform1i(U.T, 0); gl.uniform2f(U.R, cv.width, cv.height); gl.uniform2f(U.V, sw, sh); gl.uniform2f(U.off, wx, wy);
-  const f = {seed:sd, tm:t, rot:rt, flick:fl, grain:P.grain, halo:P.halo, soft:P.soft, vig:P.vig, gate:edgeV()!=='off'?1:0, edge:EDGE_I[edgeV()], split:recording?0:split, leak:P.leak, stock:P.stock, tint:P.tint, sat:P.sat,
+  const f = {seed:sd, tm:t, rot:rt, flick:fl, grain:P.grain, halo:P.halo, soft:P.soft, vig:P.vig, gate:edgeV()!=='off'?1:0, edge:EDGE_I[edgeV()], fogf:P.fogf == null ? .18 : +P.fogf, split:recording?0:split, leak:P.leak, stock:P.stock, tint:P.tint, sat:P.sat,
     fringe:P.fringe, expo:fx.expo, FA:frameAspect(), flash:fx.flash, fade:fx.fade, xs:tf(fx.clip, fx.st).s, xr:tf(fx.clip, fx.st).r * Math.PI / 180};
   for (const k in f) gl.uniform1f(U[k], f[k]);
   { const T2 = tf(fx.clip, fx.st); gl.uniform2f(U.xo, T2.x, T2.y); gl.uniform2f(U.xfl, T2.h ? -1 : 1, T2.v ? -1 : 1); }
@@ -1042,7 +1045,7 @@ function tick(now){
 function crank(t){ return .06 * Math.sin(t * 1.3 + 1) + .04 * Math.sin(t * 3.7) + .03 * Math.sin(t * .6 + 2); }
 function sigOf(){
   const c = clips[curIdx];
-  return [P.stock, P.tint, P.sat, P.expo, P.soft, P.fringe, P.grain, P.weave, P.flicker, P.halo, P.vig, P.dust, P.leak, edgeV(), P.aspect, P.outH, split, curIdx, vid.currentTime, vid.readyState, cv.width, cv.height, c ? c.exp : 0, c ? [c.tfS, c.tfX, c.tfY, c.tfR, c.tfH, c.tfV, c.kfLin, c.kf ? JSON.stringify(c.kf) : ''].join(',') : '', clips.length].join('|');
+  return [P.stock, P.tint, P.sat, P.expo, P.soft, P.fringe, P.grain, P.weave, P.flicker, P.halo, P.vig, P.dust, P.leak, edgeV(), P.fogf, P.aspect, P.outH, split, curIdx, vid.currentTime, vid.readyState, cv.width, cv.height, c ? c.exp : 0, c ? [c.tfS, c.tfX, c.tfY, c.tfR, c.tfH, c.tfV, c.kfLin, c.kf ? JSON.stringify(c.kf) : ''].join(',') : '', clips.length].join('|');
 }
 function ui(){
   const tot = total(), T = progT();
